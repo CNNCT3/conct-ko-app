@@ -269,6 +269,8 @@ async function boot(){
   if (!ROLES[role]) route();
 }
 let otpEmail = '';
+async function signInPw(email, password){ const {error} = await sb.auth.signInWithPassword({email, password}); if (error) throw error; }
+async function setPw(password){ const {error} = await sb.auth.updateUser({password}); if (error) throw error; }
 async function sendCode(email){
   const {error} = await sb.auth.signInWithOtp({email, options:{emailRedirectTo: location.origin + location.pathname, shouldCreateUser:true}});
   if (error) throw error; otpEmail = email;
@@ -543,13 +545,13 @@ function drawWho(){
   const w = $('#who'); if (!w) return;
   if (!session){ w.innerHTML = ''; return; }
   const nm = me?.fullName || session.user.email || '';
-  w.innerHTML = `<span class="whon"><b>${esc(nm)}</b><small>${esc(ROLES[role]?.label || 'Waiting for access')}</small></span><button class="btn ghost sm" data-act="signout">Sign out</button>`;
+  w.innerHTML = `<span class="whon"><b>${esc(nm)}</b><small>${esc(ROLES[role]?.label || 'Waiting for access')}</small></span><button class="btn ghost sm" data-act="setpw">Password</button><button class="btn ghost sm" data-act="signout">Sign out</button>`;
 }
 let loginStep = 'email', loginMsg = '';
 function loginHtml(){
   const err = `<p class="err" id="lerr"${loginMsg ? '' : ' hidden'}>${esc(loginMsg)}</p>`;
   return loginStep === 'email'
-    ? `<form class="gate" id="loginf" novalidate><p>Enter your email and we'll send you a sign-in code. No password needed.</p><label class="fld"><span>Email</span><input id="lemail" type="email" autocomplete="email" value="${esc(otpEmail)}"></label><div><button class="btn" type="submit" id="lgo">Send my code</button></div>${err}</form>`
+    ? `<form class="gate" id="loginf" novalidate><label class="fld"><span>Email</span><input id="lemail" type="email" autocomplete="username" value="${esc(otpEmail)}"></label><label class="fld"><span>Password</span><input id="lpw" type="password" autocomplete="current-password"></label><div class="quick"><button class="btn" type="submit" id="lgo">Sign in</button><button class="btn ghost" type="button" data-act="sendcode" id="lcodebtn">No password? Email me a code</button></div>${err}</form>`
     : `<form class="gate" id="codef" novalidate><p>We've emailed a code to <b>${esc(otpEmail)}</b>. Type it in below, or tap the link in the email.</p><label class="fld"><span>Code</span><input id="lcode" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></label><div class="quick"><button class="btn" type="submit" id="lgo">Sign in</button><button class="btn ghost" type="button" data-act="lback">Use a different email</button></div>${err}</form>`;
 }
 function drawGate(){
@@ -644,6 +646,8 @@ function drawModal(){
   } else if (m.mode === 'ai'){
     ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(m.title)}">${sheetHead('AI draft', m.title)}<div class="sb"><p class="hint">${esc(m.hint || 'Check it over before you send it.')}</p><div class="aiout" id="aiout"></div><div id="aiextra"></div></div><div class="sf"><button class="btn" data-act="aicopy" id="aicopy">Copy</button><button class="btn ghost" data-act="airedo" id="airedo">Try again</button><button class="btn ghost" data-act="aistop" id="aistop" hidden>Stop</button><button class="btn ghost" data-act="close">Close</button></div></div>`;
     drawAiResult();
+  } else if (m.mode === 'pw'){
+    ov.innerHTML = `<form class="sheet" id="pwf" novalidate role="dialog" aria-modal="true" aria-label="Set your password">${sheetHead('Your account', 'Set a password')}<div class="sb"><p class="hint">Use it to sign in on any device without waiting for an email code.</p><div class="form"><label class="fld wide"><span>New password (at least 8 characters)</span><input id="npw" type="password" autocomplete="new-password" minlength="8"></label><label class="fld wide"><span>Type it again</span><input id="npw2" type="password" autocomplete="new-password"></label></div><p class="err" id="pwerr" hidden></p></div><div class="sf"><button class="btn" type="submit" id="pwgo">Save password</button><button class="btn ghost" type="button" data-act="close">Cancel</button></div></form>`;
   } else if (m.mode === 'chat'){
     ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="AI assistant">${sheetHead('AI assistant', 'Ask CNNCT AI')}<div class="sb"><p class="hint">Ask about your properties, bookings, jobs, leads or money, or tell it what to log. It can add and update records for you.</p><div class="chatlog" id="chatlog"></div></div><form class="sf chatf" id="chatf"><div class="qp" id="qp"></div><textarea id="chatin" rows="2" placeholder="e.g. Log an urgent leak at Roman Road for Kwame" aria-label="Message"></textarea><button class="btn" type="submit" id="chatgo">Send</button><button class="btn ghost" type="button" data-act="aistop" id="aistop" hidden>Stop</button></form></div>`;
     $('#chatin').value = m.draft || '';
@@ -689,6 +693,8 @@ function act(a){
     case 'signout': signOut(); break;
     case 'reload': location.reload(); break;
     case 'lback': loginStep = 'email'; loginMsg = ''; drawGate(); break;
+    case 'sendcode': { const f = $('#loginf'); if (f){ f.id = 'loginf-code'; f.requestSubmit(); } break; }
+    case 'setpw': openModal({mode:'pw'}); setTimeout(() => $('#npw')?.focus(), 50); break;
     case 'recheck': loadMe().then(() => toast(ROLES[role] ? 'You have access now' : 'Not set up yet'), () => toast("Couldn't check. Try again.")); break;
     case 'savename': { const v = ($('#myname')?.value || '').trim(); if (!v) break; sb.from('profiles').update({full_name:v}).eq('id', session.user.id).then(r => { if (r.error) fail(r.error); else { if (me) me.fullName = v; drawWho(); toast('Thanks, ' + v.split(' ')[0]); } }); break; }
     case 'preview': { if (a.dataset.r === 'landlord'){ const l = $('#pvl')?.value; if (!l){ toast('Pick a landlord first'); break; } preview = {r:'landlord', l}; } else preview = {r:'employee'}; history.replaceState(null, '', location.pathname); route(); break; }
@@ -702,7 +708,7 @@ document.addEventListener('click', e => {
     act(a); return;
   }
   const o = e.target.closest('[data-open]'); if (o){ openDetail(o.dataset.c, o.dataset.id); return; }
-  if (e.target.id === 'ov' && modal && modal.mode !== 'form') closeModal();
+  if (e.target.id === 'ov' && modal && modal.mode !== 'form' && modal.mode !== 'pw') closeModal();
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && modal){ closeModal(); return; }
@@ -721,14 +727,25 @@ document.addEventListener('change', e => {
   if (e.target.closest?.('#frm')) applyWhen($('#frm'));
 });
 document.addEventListener('submit', async e => {
-  if (e.target.id === 'loginf'){ e.preventDefault(); const em = $('#lemail').value.trim();
+  if (e.target.id === 'loginf'){ e.preventDefault(); const em = $('#lemail').value.trim(), pw = $('#lpw').value;
+    if (!EMAIL.test(em)){ loginMsg = 'Enter a valid email address.'; drawGate(); return; }
+    if (!pw){ loginMsg = 'Enter your password, or tap "Email me a code".'; otpEmail = em; drawGate(); $('#lpw')?.focus(); return; }
+    const b = $('#lgo'); b.disabled = true; b.textContent = 'Signing in…';
+    try { await signInPw(em, pw); loginMsg = ''; } catch (er){ otpEmail = em; loginMsg = /confirm/i.test(er?.message || '') ? 'Check your email to confirm your account first.' : "That email and password don't match. If you've never set a password, tap \"Email me a code\"."; drawGate(); }
+    return; }
+  if (e.target.id === 'loginf-code'){ e.preventDefault(); const em = $('#lemail').value.trim();
     if (!EMAIL.test(em)){ loginMsg = 'Enter a valid email address.'; drawGate(); return; }
     const b = $('#lgo'); b.disabled = true; b.textContent = 'Sending…';
-    try { await sendCode(em); loginStep = 'code'; loginMsg = ''; } catch (er){ loginMsg = /rate|second|limit/i.test(er?.message || '') ? 'Please wait a minute before asking for another code.' : "Couldn't send the code. Try again."; otpEmail = em; }
+    try { await sendCode(em); loginStep = 'code'; loginMsg = ''; } catch (er){ loginMsg = /rate|second|limit/i.test(er?.message || '') ? "Too many sign-in emails have been sent in the last hour. Sign in with your password instead, or try again later." : "Couldn't send the code. Try again."; otpEmail = em; }
     drawGate(); $('#lcode')?.focus(); return; }
   if (e.target.id === 'codef'){ e.preventDefault(); const t = $('#lcode').value.replace(/\s/g, ''); if (!t) return;
     const b = $('#lgo'); b.disabled = true; b.textContent = 'Signing in…';
     try { await verifyCode(t); loginStep = 'email'; loginMsg = ''; } catch (er){ loginMsg = "That code didn't work. Check it, or go back and ask for a new one."; drawGate(); }
+    return; }
+  if (e.target.id === 'pwf'){ e.preventDefault(); const a = $('#npw').value, b2 = $('#npw2').value, er = $('#pwerr'), bad = m => { er.textContent = m; er.hidden = false; };
+    if (a.length < 8) return bad('Use at least 8 characters.'); if (a !== b2) return bad("The two passwords don't match.");
+    const b = $('#pwgo'); b.disabled = true; b.textContent = 'Saving…';
+    try { await setPw(a); closeModal(); toast('Password saved'); } catch (x){ b.disabled = false; b.textContent = 'Save password'; bad(/weak|short|leak/i.test(x?.message || '') ? 'Pick a stronger password.' : /same/i.test(x?.message||'') ? "That's already your password." : "Couldn't save it. Try again."); }
     return; }
   if (e.target.id === 'chatf'){ e.preventDefault(); const v = $('#chatin').value.trim(); if (v) sendChat(v); return; }
   if (e.target.id !== 'frm') return;
