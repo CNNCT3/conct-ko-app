@@ -277,6 +277,13 @@ async function sendCode(email){
 }
 async function verifyCode(token){ const {error} = await sb.auth.verifyOtp({email:otpEmail, token, type:'email'}); if (error) throw error; }
 async function signOut(){ await sb.auth.signOut(); }
+const genPw = () => { const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789', r = crypto.getRandomValues(new Uint32Array(10)); return [...r].map(x => a[x % a.length]).join(''); };
+async function teamAdmin(body){
+  const {data, error} = await sb.functions.invoke('team-admin', {body});
+  if (error){ let m = ''; try { m = (await error.context.json()).error; } catch (e) {} throw new Error(m || "Couldn't reach the server. Try again."); }
+  if (data?.error) throw new Error(data.error); return data;
+}
+const shareText = (name, email, pw) => `Hi${name ? ' ' + name.split(' ')[0] : ''}, here's your login for the CNNCT & KO app.\n\nApp: ${location.origin}\nEmail: ${email}\nPassword: ${pw}\n\nOn iPhone, open it in Safari and tap Share, then Add to Home Screen. You can change your password under Password once you're in.`;
 async function setAccess(id, fields){
   const row = {}; if ('role' in fields) row.role = fields.role || null; if ('landlordId' in fields) row.landlord_id = fields.landlordId || null; if ('fullName' in fields) row.full_name = fields.fullName;
   try { chk(await sb.from('profiles').update(row).eq('id', id)); await loadPeople(); paint(); toast('Access updated'); } catch (e){ fail(e); paint(); }
@@ -441,18 +448,18 @@ const V = {
   /* ----- CEO: team and access ----- */
   team:{title:'Team',
     hero(){ const P = [...people.values()];
-      return {title:'Team & access', sub:'Who can sign in, and what each person sees',
+      return {title:'Team & access', sub:'Who can sign in, and what each person sees', act:`<button class="btn" data-act="addp">+ Add a person</button>`,
         figs:[[P.filter(p => p.role === 'employee').length,'employees'],[P.filter(p => p.role === 'landlord').length,'landlords with access'],[P.filter(p => !p.role).length,'waiting for access',P.some(p => !p.role)]]}; },
     body(){ const P = [...people.values()], pend = P.filter(p => !p.role), mem = P.filter(p => p.role);
       const L = raw('landlords').sort((a,b) => (a.name||'').localeCompare(b.name||''));
       const RO = [['','No access'],['employee','Employee'],['landlord','Landlord'],['ceo','CEO']];
       const line = p => { const self = p.id === session?.user?.id;
-        return `<div class="row static"><span class="rm"><b>${esc(p.fullName || p.email || 'New person')}</b><span class="sub">${esc(join(p.fullName ? p.email : '', self ? 'you' : '', p.createdAt ? 'joined ' + fdy(String(p.createdAt).slice(0,10)) : ''))}</span></span><span class="rr"><select class="search sel" data-acc="role" data-id="${esc(p.id)}"${self ? ' disabled' : ''} aria-label="Access for ${esc(p.fullName || p.email)}">${RO.map(([v,l]) => `<option value="${v}"${(p.role || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${p.role === 'landlord' ? `<select class="search sel" data-acc="landlord" data-id="${esc(p.id)}" aria-label="Their landlord record"><option value="">Link to a landlord…</option>${L.map(l => `<option value="${esc(l.id)}"${p.landlordId === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : ''}${p.role === 'landlord' && !p.landlordId ? tag('Not linked yet','amb') : ''}</span></div>`; };
+        return `<div class="row static"><span class="rm"><b>${esc(p.fullName || p.email || 'New person')}</b><span class="sub">${esc(join(p.fullName ? p.email : '', self ? 'you' : '', p.createdAt ? 'joined ' + fdy(String(p.createdAt).slice(0,10)) : ''))}</span></span><span class="rr"><select class="search sel" data-acc="role" data-id="${esc(p.id)}"${self ? ' disabled' : ''} aria-label="Access for ${esc(p.fullName || p.email)}">${RO.map(([v,l]) => `<option value="${v}"${(p.role || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>${p.role === 'landlord' ? `<select class="search sel" data-acc="landlord" data-id="${esc(p.id)}" aria-label="Their landlord record"><option value="">Link to a landlord…</option>${L.map(l => `<option value="${esc(l.id)}"${p.landlordId === l.id ? ' selected' : ''}>${esc(l.name)}</option>`).join('')}</select>` : ''}${p.role === 'landlord' && !p.landlordId ? tag('Not linked yet','amb') : ''}${self ? '' : `<button class="btn ghost sm" data-act="resetpw" data-id="${esc(p.id)}">New password</button><button class="btn ghost sm" data-act="rmuser" data-id="${esc(p.id)}" data-confirm="Tap again to remove">Remove</button>`}</span></div>`; };
       const pv = `<div class="quick"><button class="btn ghost" data-act="preview" data-r="employee">Preview the employee view</button>${L.length ? `<select class="search" id="pvl" aria-label="Landlord to preview"><option value="">Pick a landlord…</option>${L.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</select><button class="btn ghost" data-act="preview" data-r="landlord">Preview their view</button>` : ''}</div>`;
       const roles = [['CEO','Everything, including landlords, leads, accounts and this Team page.'],['Employee','Properties, short-lets, maintenance, inspections and contractors. Can add and update, but not delete. Doesn\'t see landlords, leads, accounts, fees, nightly rates or booking totals.'],['Landlord','Read-only view of their own properties, stays, maintenance, inspections and monthly statements. Can report a maintenance issue.']];
       return `${pend.length ? `<section class="sec"><h2>Waiting for access <span class="cnt">${pend.length}</span></h2><div class="rows">${pend.map(line).join('')}</div></section>` : ''}
         <section class="sec"><h2>People with access <span class="cnt">${mem.length}</span></h2><div class="rows">${mem.map(line).join('')}</div></section>
-        <section class="sec"><h2>Adding someone</h2><p class="hint" style="margin:0 0 10px">Send them the app's web address. They sign in with their email and appear above under "Waiting for access". Choose Employee or Landlord, and for a landlord pick which landlord record is theirs. Changes apply straight away.</p></section>
+        <section class="sec"><h2>Adding someone</h2><p class="hint" style="margin:0 0 10px">Tap <b>Add a person</b>, choose Employee or Landlord, and the app makes their login with a password. Send them the app address, their email and that password; they can change it under Password once they're in. People who sign up by themselves appear above under "Waiting for access".</p></section>
         <section class="sec"><h2>See what they see</h2>${pv}</section>
         <section class="sec"><h2>What each role can see</h2><div class="rows">${roles.map(([a,b]) => `<div class="row static"><span class="rm"><b>${a}</b><span class="sub">${b}</span></span></div>`).join('')}</div></section>`; }},
 
@@ -646,6 +653,10 @@ function drawModal(){
   } else if (m.mode === 'ai'){
     ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(m.title)}">${sheetHead('AI draft', m.title)}<div class="sb"><p class="hint">${esc(m.hint || 'Check it over before you send it.')}</p><div class="aiout" id="aiout"></div><div id="aiextra"></div></div><div class="sf"><button class="btn" data-act="aicopy" id="aicopy">Copy</button><button class="btn ghost" data-act="airedo" id="airedo">Try again</button><button class="btn ghost" data-act="aistop" id="aistop" hidden>Stop</button><button class="btn ghost" data-act="close">Close</button></div></div>`;
     drawAiResult();
+  } else if (m.mode === 'addp'){
+    if (m.done){ ov.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Login ready">${sheetHead('Login ready', m.done.name || m.done.email)}<div class="sb"><p class="hint">Send them this. The password is only shown now.</p><div class="aiout" id="sharetxt">${esc(m.done.text)}</div></div><div class="sf"><button class="btn" data-act="copyshare">Copy message</button><button class="btn ghost" data-act="close">Done</button></div></div>`; return; }
+    const L = raw('landlords').sort((a,b) => (a.name||'').localeCompare(b.name||''));
+    ov.innerHTML = `<form class="sheet" id="addpf" novalidate role="dialog" aria-modal="true" aria-label="Add a person">${sheetHead('Team', 'Add a person')}<div class="sb"><div class="form"><label class="fld"><span>Name *</span><input id="apn" autocomplete="off"></label><label class="fld"><span>Email *</span><input id="ape" type="email" autocomplete="off"></label><label class="fld"><span>Role *</span><select id="apr"><option value="employee">Employee</option><option value="landlord">Landlord</option><option value="ceo">CEO</option></select></label><label class="fld" id="aplw" hidden><span>Their landlord record *</span><select id="apl"><option value="">Pick…</option>${L.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join('')}</select></label><label class="fld"><span>Password (made for you)</span><input id="app" value="${esc(m.pw)}" autocomplete="off"></label></div><p class="err" id="aperr" hidden></p></div><div class="sf"><button class="btn" type="submit" id="apgo">Create login</button><button class="btn ghost" type="button" data-act="close">Cancel</button></div></form>`;
   } else if (m.mode === 'pw'){
     ov.innerHTML = `<form class="sheet" id="pwf" novalidate role="dialog" aria-modal="true" aria-label="Set your password">${sheetHead('Your account', 'Set a password')}<div class="sb"><p class="hint">Use it to sign in on any device without waiting for an email code.</p><div class="form"><label class="fld wide"><span>New password (at least 8 characters)</span><input id="npw" type="password" autocomplete="new-password" minlength="8"></label><label class="fld wide"><span>Type it again</span><input id="npw2" type="password" autocomplete="new-password"></label></div><p class="err" id="pwerr" hidden></p></div><div class="sf"><button class="btn" type="submit" id="pwgo">Save password</button><button class="btn ghost" type="button" data-act="close">Cancel</button></div></form>`;
   } else if (m.mode === 'chat'){
@@ -694,6 +705,11 @@ function act(a){
     case 'reload': location.reload(); break;
     case 'lback': loginStep = 'email'; loginMsg = ''; drawGate(); break;
     case 'sendcode': { const f = $('#loginf'); if (f){ f.id = 'loginf-code'; f.requestSubmit(); } break; }
+    case 'addp': openModal({mode:'addp', pw:genPw()}); setTimeout(() => $('#apn')?.focus(), 50); break;
+    case 'copyshare': copyText(modal?.done?.text || '', 'Copied. Paste it into a text or WhatsApp.'); break;
+    case 'resetpw': { const p = people.get(a.dataset.id); if (!p) break; const pw = genPw(); a.disabled = true; a.textContent = 'Setting…';
+      teamAdmin({action:'reset', userId:p.id, password:pw}).then(() => openModal({mode:'addp', done:{name:p.fullName, email:p.email, text:shareText(p.fullName, p.email, pw)}}), er => { toast(er.message); paint(); }); break; }
+    case 'rmuser': teamAdmin({action:'remove', userId:a.dataset.id}).then(() => { toast('Removed'); loadPeople().then(paint); }, er => toast(er.message)); break;
     case 'setpw': openModal({mode:'pw'}); setTimeout(() => $('#npw')?.focus(), 50); break;
     case 'recheck': loadMe().then(() => toast(ROLES[role] ? 'You have access now' : 'Not set up yet'), () => toast("Couldn't check. Try again.")); break;
     case 'savename': { const v = ($('#myname')?.value || '').trim(); if (!v) break; sb.from('profiles').update({full_name:v}).eq('id', session.user.id).then(r => { if (r.error) fail(r.error); else { if (me) me.fullName = v; drawWho(); toast('Thanks, ' + v.split(' ')[0]); } }); break; }
@@ -708,7 +724,7 @@ document.addEventListener('click', e => {
     act(a); return;
   }
   const o = e.target.closest('[data-open]'); if (o){ openDetail(o.dataset.c, o.dataset.id); return; }
-  if (e.target.id === 'ov' && modal && modal.mode !== 'form' && modal.mode !== 'pw') closeModal();
+  if (e.target.id === 'ov' && modal && modal.mode !== 'form' && modal.mode !== 'pw' && modal.mode !== 'addp') closeModal();
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && modal){ closeModal(); return; }
@@ -725,6 +741,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'al'){ acc.l = e.target.value; drawHero(); drawBody(); }
   if (e.target.dataset?.acc){ const id = e.target.dataset.id; setAccess(id, e.target.dataset.acc === 'role' ? {role:e.target.value} : {landlordId:e.target.value}); }
   if (e.target.closest?.('#frm')) applyWhen($('#frm'));
+  if (e.target.id === 'apr'){ const w = $('#aplw'); if (w) w.hidden = e.target.value !== 'landlord'; }
 });
 document.addEventListener('submit', async e => {
   if (e.target.id === 'loginf'){ e.preventDefault(); const em = $('#lemail').value.trim(), pw = $('#lpw').value;
@@ -741,6 +758,15 @@ document.addEventListener('submit', async e => {
   if (e.target.id === 'codef'){ e.preventDefault(); const t = $('#lcode').value.replace(/\s/g, ''); if (!t) return;
     const b = $('#lgo'); b.disabled = true; b.textContent = 'Signing in…';
     try { await verifyCode(t); loginStep = 'email'; loginMsg = ''; } catch (er){ loginMsg = "That code didn't work. Check it, or go back and ask for a new one."; drawGate(); }
+    return; }
+  if (e.target.id === 'addpf'){ e.preventDefault(); const er = $('#aperr'), bad = m => { er.textContent = m; er.hidden = false; };
+    const name = $('#apn').value.trim(), email = $('#ape').value.trim(), role = $('#apr').value, landlordId = $('#apl').value, pw = $('#app').value.trim();
+    if (!name) return bad('Add their name.'); if (!EMAIL.test(email)) return bad('Enter a valid email address.');
+    if (role === 'landlord' && !landlordId) return bad('Pick which landlord record is theirs. Add the landlord on the Landlords page first if needed.');
+    if (pw.length < 8) return bad('The password needs at least 8 characters.');
+    const b = $('#apgo'); b.disabled = true; b.textContent = 'Creating…';
+    try { await teamAdmin({action:'create', email, password:pw, fullName:name, role, landlordId}); modal.done = {name, email, text:shareText(name, email, pw)}; drawModal(); loadPeople().then(paint); }
+    catch (x){ b.disabled = false; b.textContent = 'Create login'; bad(x.message); }
     return; }
   if (e.target.id === 'pwf'){ e.preventDefault(); const a = $('#npw').value, b2 = $('#npw2').value, er = $('#pwerr'), bad = m => { er.textContent = m; er.hidden = false; };
     if (a.length < 8) return bad('Use at least 8 characters.'); if (a !== b2) return bad("The two passwords don't match.");

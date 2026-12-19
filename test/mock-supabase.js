@@ -56,6 +56,6 @@ function q(tb){
 export function createClient(){
   const session = as === 'out' ? null : {user:{id:U[as], email:db.profiles.find(p => p.id === U[as])?.email}};
   const ch = {on(){ return ch; }, subscribe(){ return ch; }};
-  return {from:q, channel:() => ch, removeChannel(){},
+  return {from:q, channel:() => ch, removeChannel(){}, functions:{invoke: async (n, {body}) => { if (body.action === 'create'){ db.profiles.push({id:'u'+Date.now(), email:body.email, full_name:body.fullName, role:body.role, landlord_id:body.landlordId||null, created_at:now}); } return {data:{ok:true}, error:null}; }},
     auth:{getSession: async () => ({data:{session}}), onAuthStateChange(){ return {data:{subscription:{unsubscribe(){}}}}; }, signInWithOtp: async () => ({error:{message:'email rate limit exceeded'}}), signInWithPassword: async () => ({error:{message:'Invalid login credentials'}}), updateUser: async () => ({error:null}), verifyOtp: async () => ({error:{message:'bad'}}), signOut: async () => ({error:null})}};
 }
