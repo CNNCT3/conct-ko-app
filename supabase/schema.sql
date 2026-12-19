@@ -293,3 +293,9 @@ alter publication supabase_realtime add table
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 revoke all on all tables in schema public from anon;
+
+-- Helper functions: never callable by signed-out visitors; trigger functions not callable at all.
+alter function public.touch() set search_path = public;
+revoke execute on function public.touch(), public.handle_new_user(), public.guard_profile() from public, anon, authenticated;
+revoke execute on function public.app_role(), public.app_landlord(), public.owns_property(uuid) from public, anon;
+grant execute on function public.app_role(), public.app_landlord(), public.owns_property(uuid) to authenticated;

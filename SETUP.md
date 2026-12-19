@@ -3,8 +3,7 @@
 About 30 minutes, once. You need three free accounts: **Supabase** (database and sign-in), **GitHub** (holds the code) and **Vercel** (puts the app on the web).
 
 ## 1. Create the database
-1. Go to supabase.com, sign up, and click **New project**. Name it `cnnct-ko`, pick the **London** region, and save the database password somewhere safe.
-2. When it's ready, open **SQL Editor**, click **New query**, paste in everything from `supabase/schema.sql`, and click **Run**. It should say "Success".
+Done. The Supabase project `cnnct-ko` (London) is set up with `supabase/schema.sql`, and its public keys are in `.env.production`.
 
 ## 2. Set up the sign-in email
 1. Open **Authentication → Emails → Templates** (or **Email Templates**).
@@ -15,9 +14,7 @@ About 30 minutes, once. You need three free accounts: **Supabase** (database and
 ## 3. Put the app online
 1. Make sure the code is in your GitHub account (Claude can push it there once GitHub is connected).
 2. Go to vercel.com, sign in with GitHub, click **Add New → Project**, and import the repository. Vercel detects **Vite** on its own.
-3. Before deploying, open **Environment Variables** and add two values from Supabase **Project Settings → API keys**:
-   - `VITE_SUPABASE_URL` = the Project URL
-   - `VITE_SUPABASE_ANON_KEY` = the **Publishable** key (older projects call it the anon key). Never use the secret or service_role key here.
+3. No settings are needed: the Supabase address and publishable key are already in `.env.production`.
 4. Click **Deploy**. You'll get an address like `cnnct-ko.vercel.app`. You can add your own domain later under **Settings → Domains**.
 5. Back in Supabase, open **Authentication → URL Configuration** and set **Site URL** to that address. Add it under **Redirect URLs** too.
 
